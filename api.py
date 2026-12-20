@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException
 from langchain_core.messages import AIMessage, ToolMessage
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
-import agent as agent_pipeline
+from agent_service import process_chat_query
 
 
 app = FastAPI(
@@ -140,7 +140,8 @@ def collect_sources(messages: list[Any]) -> list[RetrievedSource]:
 async def chat(request: ChatRequest) -> ChatResponse:
     """Run the RAG agent and return its final answer."""
     async with agent_run_lock:
-        state = await agent_pipeline.run_agent(request.query)
+        service_result = await process_chat_query(request.query)
+        state = service_result.state
         messages = state.get("messages", [])
 
         final_message = next(
@@ -154,7 +155,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
         if final_message is None:
             logger.error(
                 "Agent returned no final assistant message run_id=%s",
-                agent_pipeline.ACTIVE_RUN_ID,
+                service_result.run_id,
             )
             raise HTTPException(
                 status_code=502,
@@ -175,14 +176,17 @@ async def chat(request: ChatRequest) -> ChatResponse:
         if not answer.strip():
             logger.error(
                 "Agent returned an empty final answer run_id=%s",
-                agent_pipeline.ACTIVE_RUN_ID,
+                service_result.run_id,
             )
             raise HTTPException(
                 status_code=502,
                 detail="The agent returned an empty answer.",
             )
 
-        run_id = agent_pipeline.ACTIVE_RUN_ID
         sources = collect_sources(messages)
-        logger.info("POST /chat completed run_id=%s", run_id)
-        return ChatResponse(answer=answer, run_id=run_id, sources=sources)
+        logger.info("POST /chat completed run_id=%s", service_result.run_id)
+        return ChatResponse(
+            answer=answer,
+            run_id=service_result.run_id,
+            sources=sources,
+        )

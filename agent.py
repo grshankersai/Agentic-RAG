@@ -14,7 +14,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_openai import ChatOpenAI
 from langgraph.prebuilt import create_react_agent
 
-from tools import search_documents
+from tools import search_documents, search_organogram
 
 
 LOG_FILE = Path(__file__).resolve().with_name("logs.txt")
@@ -28,7 +28,11 @@ focused subquestions and call search_documents separately for each part. You may
 call the tool more than once. For simpler questions, search for the key topic.
 Ground factual claims in retrieved documents, cite their file name or source, and
 state clearly when the retrieved documents do not contain enough evidence. Address
-every part of the user's question and do not invent unsupported details."""
+every part of the user's question and do not invent unsupported details.
+For questions about SBI's organizational structure or top management organogram,
+use search_organogram and rely only on its answer from the organogram PDF. Do not
+use search_documents as a substitute for the organogram PDF. For compound questions,
+call the appropriate tool for each subject and keep their evidence separate."""
 
 
 class RunIdFilter(logging.Filter):
@@ -72,7 +76,7 @@ def create_agent(tools: Sequence[Any] | None = None):
         raise RuntimeError("Set OPENROUTER_API_KEY in the environment or local .env file.")
 
     model_name = os.getenv("OPENROUTER_CHAT_MODEL", DEFAULT_MODEL)
-    available_tools = [search_documents, *(tools or [])]
+    available_tools = [search_documents, search_organogram, *(tools or [])]
     logger.info(
         "Creating agent model=%s tools=%s temperature=0 base_url=%s",
         model_name,
